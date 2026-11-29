@@ -70,8 +70,30 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: native-libs-*
-          path: src/common/resources/native
+          path: native-download
           merge-multiple: true
+
+      - name: Stage native libraries into the jar resources
+        run: |
+          set -euo pipefail
+          echo "downloaded:"
+          find native-download -type f | sort
+          rm -rf src/common/resources/native
+          find native-download -type f \( -name '*rustium_native*' \) -print0 |
+            while IFS= read -r -d '' file; do
+              platform="$(basename "$(dirname "$file")")"
+              case "$platform" in
+                windows-*|linux-*|macos-*) ;;
+                *) echo "unexpected platform directory '$platform' for $file"; exit 1 ;;
+              esac
+              mkdir -p "src/common/resources/native/$platform"
+              cp -f "$file" "src/common/resources/native/$platform/"
+            done
+          echo "staged:"
+          find src/common/resources/native -type f | sort
+          for platform in linux-x86_64 linux-aarch64 windows-x86_64 macos-x86_64 macos-aarch64; do
+            ls "src/common/resources/native/$platform" >/dev/null || { echo "missing native build for $platform"; exit 1; }
+          done
 
       - name: Set up JDK 25
         uses: actions/setup-java@v4
@@ -88,8 +110,10 @@ jobs:
 
       - name: Verify the jars bundle the native kernels
         run: |
+          set -euo pipefail
           jar="$(ls build/libs/rustium-*.jar | grep -v sources | head -n 1)"
           echo "checking $jar"
+          unzip -l "$jar" | grep 'native/' || true
           for lib in \
             native/linux-x86_64/librustium_native.so \
             native/linux-aarch64/librustium_native.so \
