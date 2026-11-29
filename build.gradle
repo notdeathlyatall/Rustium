@@ -1,0 +1,108 @@
+plugins {
+	id 'java'
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
+	id 'ploceus' version "${ploceus_version}" apply false
+}
+
+// One project, one target: ./gradlew build -Pmc=1.21.1
+// The per-target metadata lives in versions/<mc>/version.properties so the shared
+// sources, the mixin gate and the compatibility rules stay identical everywhere.
+def mcVersion = (findProperty('mc') ?: '26.3').toString()
+def targetFile = file("versions/${mcVersion}/version.properties")
+if (!targetFile.isFile()) {
+	throw new GradleException(
+		"Unknown Minecraft target '${mcVersion}'. Available targets: " +
+		file('versions').listFiles().findAll { it.isDirectory() }.collect { it.name }.sort().join(', ')
+	)
+}
+
+def target = new Properties()
+targetFile.withInputStream { target.load(it) }
+
+// 'unobfuscated' = Minecraft 26.1+ (ships with Mojang names, no mappings),
+// 'mojang'       = obfuscated versions built from official Mojang mappings,
+// 'ornithe'      = 1.8.9 and older through the Ornithe/ploceus toolchain.
+def toolchain = target.getProperty('toolchain')
+def targetJava = Integer.parseInt(target.getProperty('java_release'))
+
+if (toolchain == 'unobfuscated') {
+	apply plugin: 'net.fabricmc.fabric-loom'
+} else {
+	apply plugin: 'net.fabricmc.fabric-loom-remap'
+}
+if (toolchain == 'ornithe') {
+	apply plugin: 'ploceus'
+}
+
+version = "${project.version}+${mcVersion}"
+group = project.group
+base {
+	archivesName = "${project.archives_base_name}-${mcVersion}"
+}
+
+repositories {
+	// Intentionally empty: Rustium depends only on the loader and the game.
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${target.getProperty('minecraft_version')}"
+
+	if (toolchain == 'unobfuscated') {
+		// No mappings: the 26.x jar already carries Mojang's names.
+		implementation "net.fabricmc:fabric-loader:${target.getProperty('loader_version')}"
+	} else if (toolchain == 'mojang') {
+		mappings loom.officialMojangMappings()
+		modImplementation "net.fabricmc:fabric-loader:${target.getProperty('loader_version')}"
+	} else {
+		ploceus {
+			setIntermediaryGeneration(2)
+		}
+		mappings ploceus.featherMappings(target.getProperty('feather_build'))
+		modImplementation "net.fabricmc:fabric-loader:${target.getProperty('loader_version')}"
+	}
+}
+
+sourceSets {
+	main {
+		java {
+			srcDir 'src/common/java'
+			srcDir "versions/${mcVersion}/src/main/java"
+		}
+		resources {
+			srcDir 'src/common/resources'
+			srcDir "versions/${mcVersion}/src/main/resources"
+		}
+	}
+}
+
+processResources {
+	def props = [
+		version      : project.version,
+		minecraft_dep: target.getProperty('minecraft_dep'),
+		java_dep     : target.getProperty('java_dep'),
+		loader_dep   : target.getProperty('loader_dep'),
+		mixin_compat : target.getProperty('mixin_compat')
+	]
+	inputs.properties props
+	filesMatching(['fabric.mod.json', 'rustium.mixins.json']) {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = targetJava
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.toVersion(targetJava)
+	targetCompatibility = JavaVersion.toVersion(targetJava)
+}
+
+jar {
+	from('LICENSE') {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+}

@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+out/
+run/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+*.launch
+
+# Minecraft / runtime leftovers
+logs/
+crash-reports/
+*.log

@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "rustium",
+	"version": "${version}",
+	"name": "Rustium",
+	"description": "Compatibility-first optimisation for Fabric. Rustium detects specialist performance mods and automatically stays out of their way, so it can sit next to Sodium, Lithium, Iris and friends without fighting over the same code.",
+	"authors": [
+		"notdeathlyatall"
+	],
+	"contact": {
+		"sources": "https://github.com/notdeathlyatall/Rustium",
+		"issues": "https://github.com/notdeathlyatall/Rustium/issues"
+	},
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"io.github.notdeathlyatall.rustium.Rustium"
+		]
+	},
+	"mixins": [
+		"rustium.mixins.json"
+	],
+	"depends": {
+		"fabricloader": "${loader_dep}",
+		"minecraft": "${minecraft_dep}",
+		"java": "${java_dep}"
+	}
+}
