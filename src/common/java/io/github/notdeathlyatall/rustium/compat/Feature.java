@@ -20,6 +20,20 @@ public enum Feature {
 	/** Server-side tick loops and entity/mob ticking. */
 	SERVER_TICK_OPTIMIZATIONS("server_tick_optimizations", "server tick loops", new String[] {ModIds.LITHIUM}),
 
+	/**
+	 * Dropped-item merging: the neighbour scan every item runs each tick.
+	 *
+	 * <p>Lithium already restructures entity ticking, so Rustium leaves items
+	 * alone when it is installed.
+	 */
+	ITEM_ENTITY_OPTIMIZATIONS("item_entity_optimizations", "dropped item merging", new String[] {ModIds.LITHIUM}),
+
+	/**
+	 * Explosion block scanning: TNT, end crystals, beds, anchors and every other
+	 * blast. Lithium ships its own explosion work, so it wins when present.
+	 */
+	EXPLOSION_OPTIMIZATIONS("explosion_optimizations", "explosion block scanning", new String[] {ModIds.LITHIUM}),
+
 	/** World generation and chunk population. */
 	CHUNK_GENERATION("chunk_generation", "chunk generation", new String[] {ModIds.C2ME}),
 

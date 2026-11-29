@@ -1,6 +1,6 @@
 [package]
 name = "rustium_native"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Rust kernels for the Rustium Fabric mod"
 license = "MIT"

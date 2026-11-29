@@ -7,7 +7,10 @@
 	"injectors": {
 		"defaultRequire": 0
 	},
-	"mixins": [],
+	"mixins": [
+		"explosion_optimizations.ServerExplosionMixin",
+		"item_entity_optimizations.ItemEntityMixin"
+	],
 	"client": [],
 	"server": []
 }

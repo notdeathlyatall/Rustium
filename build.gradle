@@ -26,6 +26,18 @@ targetFile.withInputStream { target.load(it) }
 def toolchain = target.getProperty('toolchain')
 def targetJava = Integer.parseInt(target.getProperty('java_release'))
 
+// Each target picks one mixin set: the game's own classes are named and shaped
+// differently across this range, so the version-specific mixins live in
+// src/mixinsets/<set>/ instead of pretending one file works everywhere.
+def mixinSet = target.getProperty('mixin_set')
+def mixinSetDir = file("src/mixinsets/${mixinSet}")
+if (!mixinSetDir.isDirectory()) {
+	throw new GradleException(
+		"Unknown mixin set '${mixinSet}' for Minecraft ${mcVersion}. Available sets: " +
+		file('src/mixinsets').listFiles().findAll { it.isDirectory() }.collect { it.name }.sort().join(', ')
+	)
+}
+
 if (toolchain == 'unobfuscated') {
 	apply plugin: 'net.fabricmc.fabric-loom'
 } else {
@@ -67,10 +79,12 @@ sourceSets {
 	main {
 		java {
 			srcDir 'src/common/java'
+			srcDir "src/mixinsets/${mixinSet}/java"
 			srcDir "versions/${mcVersion}/src/main/java"
 		}
 		resources {
 			srcDir 'src/common/resources'
+			srcDir "src/mixinsets/${mixinSet}/resources"
 			srcDir "versions/${mcVersion}/src/main/resources"
 		}
 	}

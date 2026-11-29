@@ -34,6 +34,8 @@ counterpart is installed, Rustium steps aside before Mixin sees the class.
 | Rustium feature | Steps aside for |
 | --- | --- |
 | `server_tick_optimizations` | Lithium |
+| `item_entity_optimizations` | Lithium |
+| `explosion_optimizations` | Lithium |
 | `chunk_generation` | C2ME |
 | `lighting_engine` | Starlight, ScalableLux |
 | `chunk_render_pipeline` | Sodium, Iris |
@@ -44,9 +46,46 @@ counterpart is installed, Rustium steps aside before Mixin sees the class.
 | `native_kernels` | — (Rustium's own native library, with a Java fallback) |
 
 When a feature gains mixins, they are added under
-`src/common/java/io/github/notdeathlyatall/rustium/mixin/<feature id>/`. Before adding one,
-check the corresponding mod's sources for the same target method; if it is already hooked,
-choose a different injection point or drop the optimisation.
+`src/mixinsets/<set>/java/io/github/notdeathlyatall/rustium/mixin/<feature id>/`, where
+`<set>` is the mixin set the target names in `versions/<mc>/version.properties`. Before
+adding one, check the corresponding mod's sources for the same target method; if it is
+already hooked, choose a different injection point or drop the optimisation.
+
+### The two tick optimisations in detail
+
+Both remove work that vanilla repeats; neither changes a result.
+
+**`item_entity_optimizations` — dropped items.** Every item entity, every tick, asks its
+level for the item entities within half a block of itself. In a pile of *n* items that is
+*n* queries per tick, each walking every entity in the surrounding entity sections, which is
+why a farm's worth of drops costs far more than the items' own physics. Rustium runs that
+scan for a rotating quarter of the items per tick, so each item is still scanned once every
+4 ticks. The scan only ever combines stacks — it never moves, ages, damages, despawns or
+saves anything, and the item's own `tick()` runs in full — so stack contents and counts come
+out identical and only the tick on which two stacks combine can differ, by at most 3.
+Implemented as a cancelling `@Inject` at `HEAD` of the merge helper; the helper itself is
+untouched, so other mods' injections into it still apply.
+
+**`explosion_optimizations` — TNT, end crystals, beds, anchors and any other blast.** An
+explosion casts 16×16×16 rays and steps along each in 0.225-block increments, asking for the
+block state and fluid state at every step: a radius-4 blast is roughly 80 000 steps over a few
+hundred distinct blocks, and no block can change while that scan runs (the blocks are removed
+by the caller afterwards). Rustium memoises the state and fluid state per position for the
+duration of one explosion only, and clears the memo at the start of the next one. The cached
+values are the level's own `BlockState`/`FluidState` instances, so every caller sees exactly
+what it would have seen without the cache. Implemented as a `HEAD` injection plus two
+`@WrapOperation`s on the `getBlockState`/`getFluidState` call sites inside the scan.
+
+On 1.21.1 the same feature also drops duplicate entries from the explosion's block list,
+which that version fills with every surviving ray step and then shuffles and re-reads in
+full. Rustium keeps the first occurrence of each position, in the same order, so the set of
+destroyed blocks and their drops is unchanged. Minecraft 1.21.10 and newer already deduplicate
+this list themselves, so there Rustium only adds the block-state memo.
+
+The explosion work covers every source that goes through the server explosion — primed TNT,
+end crystals, beds, respawn anchors, creepers, ghast fireballs, wither skulls and modded
+explosions that use the vanilla path. On 1.8.9 only `item_entity_optimizations` ships: that
+version's explosion code is laid out differently and is left untouched.
 
 ## 3. Detect and adapt
 
@@ -58,7 +97,7 @@ plugin's `onLoad`:
 2. read `config/rustium.json` (malformed = defaults, file left untouched);
 3. resolve each feature: **conflict > config > default on**;
 4. log one line per detected mod, one line per auto-disabled feature and a final
-   `Rustium features enabled: n/9.` summary.
+   `Rustium features enabled: n/11.` summary.
 
 Failure of the whole step disables every feature and logs a single actionable error; the game
 continues.
@@ -115,7 +154,7 @@ behavioural differences.
 
 | # | Instance | What to check |
 | --- | --- | --- |
-| 1 | Rustium only | Launch, `Rustium features enabled: 9/9.`, world loads, no crash |
+| 1 | Rustium only | Launch, `Rustium features enabled: 11/11.`, world loads, no crash |
 | 2 | + Sodium | `chunk_render_pipeline` auto-disabled, chunks render normally |
 | 3 | + Lithium | `server_tick_optimizations` auto-disabled, tick behaviour unchanged |
 | 4 | + Iris + shader pack | `chunk_render_pipeline` disabled, shaders compile, no draw-order artefacts |
@@ -128,6 +167,10 @@ behavioural differences.
 | 11 | All of the above together | Launch, the eight conflict-driven features disabled, world loads, 30 min play |
 | 12 | Rustium removed from the "all" instance | World loads, config file ignored, no data loss |
 | 13 | Rustium with the native library deleted from the jar | Logs `native kernel unavailable (...); using the Java kernel`, nothing else changes |
+| 14 | Rustium only, a pile of 10 000 dropped items | Items still merge into full stacks shortly after landing, no lag spike, no crash |
+| 15 | Rustium only, a TNT cluster and end-crystal spam | Same blocks destroyed and same drops as without Rustium |
+| 16 | + Lithium | `item_entity_optimizations` and `explosion_optimizations` auto-disabled |
+| 17 | Rustium with `item_entity_optimizations` / `explosion_optimizations` set to `false` in the config | Both features report `disabled in config`, behaviour identical to vanilla |
 
 Also check the log in rows 2–11: exactly one `auto-disabled` line per conflict and no
 duplicate warnings.
@@ -135,16 +178,20 @@ duplicate warnings.
 ### Status of this checkout
 
 The runtime rows above require real Minecraft instances with those mods; they were not
-executed in this environment. What was verified here is the build of the default target and
-the resolution logic itself. Nothing in this document should be read as a claim that the
-in-game matrix passed.
+executed in this environment. What was verified here is that all seven targets build, that
+every testable jar contains the mixin classes and mixin config its target needs, and that
+every injection point (owner, name and descriptor of the wrapped calls, and the injected
+methods themselves) exists in that target's mapped Minecraft jar. Nothing in this document
+should be read as a claim that the in-game matrix passed, and no in-game speed-up has been
+measured here.
 
 ## 9. Porting a feature to a new target
 
 1. Add or edit `versions/<mc>/version.properties` (toolchain, Java release, mappings, mixin
    compatibility level).
-2. Keep mixin targets in the version-specific source set
-   `versions/<mc>/src/main/java/..` when the class or method differs between versions; shared
-   compatibility code stays in `src/common/java`.
+2. Pick the mixin set the target's classes actually match (`mixin_set` in
+   `version.properties`) and put the mixins in `src/mixinsets/<set>/java/..`; shared,
+   Minecraft-free logic stays in `src/common/java`. A one-off difference for a single target
+   goes in `versions/<mc>/src/main/java/..` instead.
 3. Bump `mixin_compat` (`JAVA_8` … `JAVA_25`) so Mixin accepts the target class version.
 4. Re-run the relevant rows of the test matrix before shipping.

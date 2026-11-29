@@ -66,6 +66,29 @@ Measured on 2 vCPU with JDK 25: 1.35x–1.66x faster than `Arrays.sort` for 4 09
 elements, level at one million. [docs/RUST.md](docs/RUST.md) has the table, the design and
 how to reproduce it.
 
+## Dropped items, TNT and explosions
+
+Two features target the situations where a server (or a big farm) actually drops frames.
+Neither changes a game result:
+
+- **Dropped items** — every item entity scans for neighbours to merge with on every tick, so
+  a pile of *n* items performs *n* scans per tick. Rustium runs that scan for a rotating
+  quarter of the items each tick: each item is still scanned once every 4 ticks, so stacks
+  end up with the same contents and counts, and only the tick on which two stacks combine
+  can differ by up to 3.
+- **Explosions** — TNT, end crystals, beds, respawn anchors, creepers and anything else that
+  uses the vanilla blast. An explosion's ray march asks for the block and fluid state at
+  roughly 80 000 steps that cover only a few hundred distinct blocks, and the blocks cannot
+  change while it runs. Rustium answers repeat lookups from a per-explosion memo, and
+  clears it before the next explosion. On 1.21.1 it also removes duplicate block positions
+  from the blast's block list, which that version fills with one entry per ray step; the set
+  of destroyed blocks and the drops are unchanged.
+
+Both are normal Rustium features: they appear in `config/rustium.json`, they are switched off
+when Lithium is installed, and every hook is a `HEAD` injection or a call-site wrap that is
+skipped rather than forced if another mod moved the code. 1.8.9 ships the dropped-item
+feature only, because its explosion code is laid out differently.
+
 ## Config
 
 `config/rustium.json` (created on first launch) is the only file Rustium writes:
@@ -75,7 +98,8 @@ how to reproduce it.
   "schema": 1,
   "note": "Rustium settings. Delete this file (or the mod) at any time; your worlds are untouched.",
   "features": {
-    "server_tick_optimizations": false
+    "server_tick_optimizations": false,
+    "item_entity_optimizations": true
   }
 }
 ```

@@ -1,0 +1,15 @@
+{
+	"required": false,
+	"minVersion": "0.8",
+	"package": "io.github.notdeathlyatall.rustium.mixin",
+	"compatibilityLevel": "${mixin_compat}",
+	"plugin": "io.github.notdeathlyatall.rustium.compat.RustiumMixinPlugin",
+	"injectors": {
+		"defaultRequire": 0
+	},
+	"mixins": [
+		"item_entity_optimizations.ItemEntityMixin"
+	],
+	"client": [],
+	"server": []
+}
