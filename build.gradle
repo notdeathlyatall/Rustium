@@ -101,6 +101,11 @@ java {
 	targetCompatibility = JavaVersion.toVersion(targetJava)
 }
 
+// The sources jar carries sources; the native libraries stay in the main jar only.
+tasks.matching { it.name == 'sourcesJar' }.configureEach {
+	exclude 'native/**'
+}
+
 jar {
 	from('LICENSE') {
 		rename { "${it}_${project.base.archivesName.get()}" }

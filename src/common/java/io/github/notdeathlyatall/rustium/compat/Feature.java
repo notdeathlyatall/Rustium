@@ -9,6 +9,14 @@ package io.github.notdeathlyatall.rustium.compat;
  * {@link RustiumMixinPlugin} skip exactly that package when the feature is off.
  */
 public enum Feature {
+	/**
+	 * The Rust kernels in {@code io.github.notdeathlyatall.rustium.nativebridge}.
+	 *
+	 * <p>Has no counterpart mod: it is Rustium's own native library, and it falls
+	 * back to the identical Java implementation whenever it cannot be loaded.
+	 */
+	NATIVE_KERNELS("native_kernels", "native (Rust) kernels", new String[0]),
+
 	/** Server-side tick loops and entity/mob ticking. */
 	SERVER_TICK_OPTIMIZATIONS("server_tick_optimizations", "server tick loops", new String[] {ModIds.LITHIUM}),
 

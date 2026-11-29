@@ -53,6 +53,19 @@ manually with a tag name. Existing releases are never overwritten.
 - **No render-order or shader hooks.** GPU drawing, shaders and render order are untouched,
   so Iris and shader packs keep working.
 
+## Rust acceleration
+
+Rustium is not Java-only: bulk integer sorting runs in a Rust kernel (`native/`, built for
+Linux, Windows and macOS on x86-64 and arm64). It is optional and verified — loaded lazily,
+ABI-checked, compared against the Java kernel on 65 536 elements at startup, and used only
+when it is actually faster. A platform without a native build, a jar stripped of the
+library, or a single differing element logs one line and runs the identical Java
+implementation instead.
+
+Measured on 2 vCPU with JDK 25: 1.35x–1.66x faster than `Arrays.sort` for 4 096–262 144
+elements, level at one million. [docs/RUST.md](docs/RUST.md) has the table, the design and
+how to reproduce it.
+
 ## Config
 
 `config/rustium.json` (created on first launch) is the only file Rustium writes:

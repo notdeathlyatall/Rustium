@@ -41,6 +41,7 @@ counterpart is installed, Rustium steps aside before Mixin sees the class.
 | `network_pipeline` | Krypton |
 | `redstone_updates` | Alternate Current |
 | `entity_render_culling` | Entity Culling |
+| `native_kernels` | — (Rustium's own native library, with a Java fallback) |
 
 When a feature gains mixins, they are added under
 `src/common/java/io/github/notdeathlyatall/rustium/mixin/<feature id>/`. Before adding one,
@@ -57,7 +58,7 @@ plugin's `onLoad`:
 2. read `config/rustium.json` (malformed = defaults, file left untouched);
 3. resolve each feature: **conflict > config > default on**;
 4. log one line per detected mod, one line per auto-disabled feature and a final
-   `Rustium features enabled: n/8.` summary.
+   `Rustium features enabled: n/9.` summary.
 
 Failure of the whole step disables every feature and logs a single actionable error; the game
 continues.
@@ -84,7 +85,22 @@ No Rustium feature hooks GPU state, draw order, shader programs, framebuffers or
 render pipeline when Sodium/Iris are present — and the pipeline feature is auto-disabled
 whenever either is installed. Rustium never reorders draws.
 
-## 6. Rustium's code is separate
+## 6. Rust acceleration is optional and verified
+
+The one native component is the Rust kernel library described in [RUST.md](RUST.md). It is
+treated exactly like a mixin: if it cannot be used safely it is skipped, never forced.
+
+- the library is loaded lazily, from a temporary extraction, never from the game folder;
+- its ABI version is checked and its output is compared against the Java kernel on a
+  65 536-element self-test before any call may use it;
+- it only sees the `int[]` it is given, and produces exactly the array `Arrays.sort`
+  produces, so no world, chunk, packet or config data can differ;
+- it is gated by the `native_kernels` feature, so it can be turned off in
+  `config/rustium.json` like anything else;
+- a platform with no native build (or a jar stripped of the library) simply runs the Java
+  kernel and logs one line.
+
+## 7. Rustium's code is separate
 
 - Mod id `rustium`, package root `io.github.notdeathlyatall.rustium`, mixin package
   `...rustium.mixin`, config file `rustium.json`, logger name `Rustium`.
@@ -92,14 +108,14 @@ whenever either is installed. Rustium never reorders draws.
 - One dependency: the Fabric loader. No Fabric API requirement, so Rustium does not force an
   API version on anyone.
 
-## 7. Test matrix
+## 8. Test matrix
 
 Run each row twice — once alone, once with the listed mods — and record crash, visual or
 behavioural differences.
 
 | # | Instance | What to check |
 | --- | --- | --- |
-| 1 | Rustium only | Launch, `Rustium features enabled: 8/8.`, world loads, no crash |
+| 1 | Rustium only | Launch, `Rustium features enabled: 9/9.`, world loads, no crash |
 | 2 | + Sodium | `chunk_render_pipeline` auto-disabled, chunks render normally |
 | 3 | + Lithium | `server_tick_optimizations` auto-disabled, tick behaviour unchanged |
 | 4 | + Iris + shader pack | `chunk_render_pipeline` disabled, shaders compile, no draw-order artefacts |
@@ -109,8 +125,9 @@ behavioural differences.
 | 8 | + Krypton | `network_pipeline` disabled, multiplayer connect works |
 | 9 | + Alternate Current | `redstone_updates` disabled, redstone timings identical |
 | 10 | + Entity Culling | `entity_render_culling` disabled, entities still visible |
-| 11 | All of the above together | Launch, all eight features disabled, world loads, 30 min play |
+| 11 | All of the above together | Launch, the eight conflict-driven features disabled, world loads, 30 min play |
 | 12 | Rustium removed from the "all" instance | World loads, config file ignored, no data loss |
+| 13 | Rustium with the native library deleted from the jar | Logs `native kernel unavailable (...); using the Java kernel`, nothing else changes |
 
 Also check the log in rows 2–11: exactly one `auto-disabled` line per conflict and no
 duplicate warnings.
@@ -122,7 +139,7 @@ executed in this environment. What was verified here is the build of the default
 the resolution logic itself. Nothing in this document should be read as a claim that the
 in-game matrix passed.
 
-## 8. Porting a feature to a new target
+## 9. Porting a feature to a new target
 
 1. Add or edit `versions/<mc>/version.properties` (toolchain, Java release, mappings, mixin
    compatibility level).

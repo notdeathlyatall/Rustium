@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release tag to publish (for example v1.0.0). Leave empty to only build.'
+        description: 'Release tag to publish (for example v1.1.0). Leave empty to only build.'
         required: false
         default: ''
 
@@ -20,8 +20,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native:
+    name: Native ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+          - os: windows-latest
+            targets: x86_64-pc-windows-msvc
+          - os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM64 Linux cross linker
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+
+      - name: Build native kernels
+        run: bash native/ci-build.sh
+
+      - name: Upload native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-libs-${{ matrix.os }}
+          path: artifacts/native
+          if-no-files-found: error
+
   build:
     name: Build ${{ matrix.mc }}
+    needs: native
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -29,6 +65,13 @@ jobs:
         mc: ['26.3', '26.2', '26.1.2', '1.21.11', '1.21.10', '1.21.1', '1.8.9']
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download native libraries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: native-libs-*
+          path: src/common/resources/native
+          merge-multiple: true
 
       - name: Set up JDK 25
         uses: actions/setup-java@v4
@@ -42,6 +85,21 @@ jobs:
 
       - name: Build (Minecraft ${{ matrix.mc }})
         run: ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --console=plain
+
+      - name: Verify the jars bundle the native kernels
+        run: |
+          jar="$(ls build/libs/rustium-*.jar | grep -v sources | head -n 1)"
+          echo "checking $jar"
+          for lib in \
+            native/linux-x86_64/librustium_native.so \
+            native/linux-aarch64/librustium_native.so \
+            native/windows-x86_64/rustium_native.dll \
+            native/macos-x86_64/librustium_native.dylib \
+            native/macos-aarch64/librustium_native.dylib
+          do
+            unzip -l "$jar" | grep -q "$lib" || { echo "missing $lib in $jar"; exit 1; }
+          done
+          echo "all native kernels bundled"
 
       - name: Upload jars
         uses: actions/upload-artifact@v4

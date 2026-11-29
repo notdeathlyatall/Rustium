@@ -1,0 +1,4 @@
+# Cross-compilation settings for the Linux ARM64 library built in CI.
+# Other targets use their host toolchain and need nothing here.
+[target.aarch64-unknown-linux-gnu]
+linker = "aarch64-linux-gnu-gcc"

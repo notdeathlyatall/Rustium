@@ -3,6 +3,11 @@
 build/
 out/
 run/
+
+# Rust build output and the native libraries staged into the jar by CI
+native/target/
+artifacts/
+src/common/resources/native/
 !gradle/wrapper/gradle-wrapper.jar
 
 # IDE
