@@ -204,13 +204,13 @@ Copy the folder, rename everything, and it is your mod.
 | `id 'hello' must match the file name 'hello2'` | Rename the manifest or the id. |
 | `abi 2 is not supported` | Rustium speaks ABI 1; rebuild against these structs. |
 | `the native library is not active, so native mods cannot be loaded` | This platform has no Rustium native build, or the jar was stripped of it. |
-| Mod loads but `frame` is never called | On 1.8.9 the feature is not shipped — that target has no frame hook. |
+| Mod loads but `frame` is never called | The frame hook did not apply on this target (another mod moved `EntityRenderDispatcher.prepare`). |
 | Game crashes at startup with a mod installed | The mod's `init` crashed. Remove the pair; the log names the mod that was last loaded. |
 
 ## Status and limits
 
-- Implemented and built for 26.1.2, 26.2, 26.3, 1.21.10, 1.21.11 and 1.21.1.
-  **Not shipped on 1.8.9**, which has no frame hook in Rustium.
+- Implemented and built for 26.1.2, 26.2, 26.3, 1.21.10, 1.21.11, 1.21.1 and 1.8.9.
+  Every target hooks the same per-frame entry point, `EntityRenderDispatcher.prepare`.
 - The only callback is per-frame. Per-tick callbacks and read-only game state are
   not exposed yet; when they are, they will arrive with `abi: 2` and the existing
   `struct_size` check will keep old mods working.

@@ -113,9 +113,10 @@ frame and drops it when the next frame begins.
   that runs on the render thread, and it only avoids repeated *lookups*, never draws.
 
 If the hook that marks a frame boundary fails to apply on a target, the caches stay
-inactive and the feature does nothing — it never serves a stale answer. 1.8.9 does not ship
-this feature: its GUI text path is a different immediate-mode implementation that was left
-untouched rather than guessed at.
+inactive and the feature does nothing — it never serves a stale answer. 1.8.9 has the same
+frame boundary (`EntityRenderDispatcher.prepare`), so the text-width half ships there too,
+hooked on `TextRenderer.getWidth(String)`. That version has no single skin lookup to reuse —
+each render layer fetches its own texture — so the skin half is not applicable and left alone.
 
 ## Write your own Rust mod
 

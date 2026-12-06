@@ -10,6 +10,10 @@
 	"mixins": [
 		"item_entity_optimizations.ItemEntityMixin"
 	],
-	"client": [],
+	"client": [
+		"render_optimizations.EntityRenderDispatcherMixin",
+		"render_optimizations.TextRendererMixin",
+		"rust_mods.RustModsFrameMixin"
+	],
 	"server": []
 }

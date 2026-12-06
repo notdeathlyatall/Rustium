@@ -76,8 +76,11 @@ What it does **not** cache: model-part poses and cape animation. Those are recom
 frame by definition (a cache would freeze the animation), so they are deliberately left
 alone rather than approximated.
 
-Minecraft 1.8.9 does not ship this feature: its GUI text path is a separate immediate-mode
-implementation, and it was left untouched rather than guessed at.
+Minecraft 1.8.9 keeps the same frame boundary (`EntityRenderDispatcher.prepare`), so it ships
+the text-width half of this feature, hooked on `TextRenderer.getWidth(String)`. It does not
+ship the skin half: 1.8.9 has no single skin lookup to reuse — each render layer asks the
+texture manager for its own texture — so there is nothing pure to memoise there, and Rustium
+leaves that path untouched rather than guessing at it.
 
 ### The two tick optimisations in detail
 
@@ -112,8 +115,9 @@ this list themselves, so there Rustium only adds the block-state memo.
 
 The explosion work covers every source that goes through the server explosion — primed TNT,
 end crystals, beds, respawn anchors, creepers, ghast fireballs, wither skulls and modded
-explosions that use the vanilla path. On 1.8.9 only `item_entity_optimizations` ships: that
-version's explosion code is laid out differently and is left untouched.
+explosions that use the vanilla path. On 1.8.9 `item_entity_optimizations`,
+`render_optimizations` (text widths) and `rust_mods` ship; that version's explosion code is
+laid out differently and is left untouched.
 
 ## 3. Detect and adapt
 
