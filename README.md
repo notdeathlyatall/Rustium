@@ -95,20 +95,22 @@ feature only, because its explosion code is laid out differently.
 
 ## Players, capes and name tags
 
-The entity render path asks for a few of the same answers more than once per frame: a
-player's skin is looked up for the body, again for the cape, again for the elytra, and a
-name tag is measured once for its background box and again for the text it places. Those
-lookups are pure — a font cannot change its metrics and a player cannot change their skin
-between two draws of the same frame — so Rustium keeps the answer for the rest of the
-frame and drops it when the next frame begins.
+The entity render path and the HUD ask for a few of the same answers more than once per
+frame: a player's skin is looked up for the body, again for the cape, again for the elytra;
+a name tag is measured once for its background box and again for the text it places; and a
+hovered tooltip or an open chat line is re-wrapped to the same width on every frame it is
+visible. Those lookups are pure — a font cannot change its metrics and a player cannot
+change their skin between two draws of the same frame — so Rustium keeps the answer for the
+rest of the frame and drops it when the next frame begins.
 
 - **Frame-scoped, not permanent.** Every entry is retired at the next frame boundary by
   advancing one counter — a store, not a table clear — so a cached answer can never outlive
   the state that produced it and the boundary itself costs nothing per entry.
 - **Keyed by identity.** Only the very same object is answered from the cache; a different
   object that merely reads the same is measured normally.
-- **Same value vanilla produced.** The font's own width, the exact `PlayerSkin` instance,
-  so nothing downstream can tell whether it was reused.
+- **Same value vanilla produced.** The font's own width, the font's own wrapped lines (as a
+  fresh list, so a caller that edits its copy cannot affect the next one), the exact
+  `PlayerSkin` instance — nothing downstream can tell whether it was reused.
 - **No rendering hooks.** No draw call, draw order, shader program, framebuffer or chunk
   pipeline is touched, so Iris and Sodium are unaffected. This is the one Rustium feature
   that runs on the render thread, and it only avoids repeated *lookups*, never draws.
@@ -116,8 +118,13 @@ frame and drops it when the next frame begins.
 If the hook that marks a frame boundary fails to apply on a target, the caches stay
 inactive and the feature does nothing — it never serves a stale answer. 1.8.9 has the same
 frame boundary (`EntityRenderDispatcher.prepare`), so the text-width half ships there too,
-hooked on `TextRenderer.getWidth(String)`. That version has no single skin lookup to reuse —
-each render layer fetches its own texture — so the skin half is not applicable and left alone.
+hooked on `TextRenderer.getWidth(String)` and `TextRenderer.split(String, int)`. That version
+has no single skin lookup to reuse — each render layer fetches its own texture — so the skin
+half is not applicable and left alone.
+
+None of this touches the network. Ping is the round trip to the server and no client mod can
+lower it: Rustium adds no packet work of any kind, and what a client can honestly give back
+to responsiveness is frame time, which is what these caches remove.
 
 ## Write your own Rust mod
 

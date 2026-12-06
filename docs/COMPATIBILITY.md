@@ -55,18 +55,27 @@ already hooked, choose a different injection point or drop the optimisation.
 
 ### The render optimisation in detail
 
-**`render_optimizations` — name tags, chat and player skins.** Two lookups repeat inside a
-single frame for the same object: `Font.width(FormattedText)`, because a name tag measures
-itself for its background box and again for the text it places (and the list overlays
-measure the same line objects), and `AbstractClientPlayer.getSkin()`, because the body, the
-cape layer, the elytra layer and the name tag path each ask the player-info lookup
-separately. Both are pure for the duration of a frame, so Rustium stores the answer in a
-frame-scoped table keyed by object identity and clears the table when the next frame
-begins.
+**`render_optimizations` — name tags, chat, tooltips and player skins.** Three lookups
+repeat inside a single frame for the same object:
 
-The stored value is always the one vanilla produced — the font's own width, the exact
-`PlayerSkin` instance — and the table is inactive unless a frame boundary has been seen on
-the current thread. That matters when a hook cannot be applied: a missing boundary hook
+- `Font.width(FormattedText)` and `Font.width(FormattedCharSequence)`, because a name tag
+  measures itself for its background box and again for the text it places, and the chat,
+  list and scoreboard overlays measure the same line objects every frame;
+- `Font.split(FormattedText, int)`, because a hovered tooltip or an open chat line is
+  re-wrapped to the same width on every frame it is visible, and wrapping walks and
+  measures the whole text;
+- `AbstractClientPlayer.getSkin()`, because the body, the cape layer, the elytra layer and
+  the name tag path each ask the player-info lookup separately.
+
+All three are pure for the duration of a frame, so Rustium stores the answer in a
+frame-scoped table keyed by object identity (and, for wrapped lines, by the width wrapped
+to) and retires the table when the next frame begins.
+
+The stored value is always the one vanilla produced — the font's own width, the font's own
+lines, the exact `PlayerSkin` instance. Wrapped lines are kept as a private copy and handed
+out as a fresh list, exactly as the font returns them, so a caller that edits its list
+cannot change the next caller's answer. The table is inactive unless a frame boundary has
+been seen on the current thread. That matters when a hook cannot be applied: a missing boundary hook
 disables the feature instead of letting an entry survive into a frame where the input could
 have changed. The boundary is `EntityRenderDispatcher.prepare`, which runs once per frame
 before any entity is drawn. A frame is retired by advancing one counter, so the boundary
@@ -78,7 +87,8 @@ frame by definition (a cache would freeze the animation), so they are deliberate
 alone rather than approximated.
 
 Minecraft 1.8.9 keeps the same frame boundary (`EntityRenderDispatcher.prepare`), so it ships
-the text-width half of this feature, hooked on `TextRenderer.getWidth(String)`. It does not
+the text half of this feature — width on `TextRenderer.getWidth(String)` and wrapped lines on
+`TextRenderer.split(String, int)`. It does not
 ship the skin half: 1.8.9 has no single skin lookup to reuse — each render layer asks the
 texture manager for its own texture — so there is nothing pure to memoise there, and Rustium
 leaves that path untouched rather than guessing at it.
@@ -119,6 +129,15 @@ end crystals, beds, respawn anchors, creepers, ghast fireballs, wither skulls an
 explosions that use the vanilla path. On 1.8.9 `item_entity_optimizations`,
 `render_optimizations` (text widths) and `rust_mods` ship; that version's explosion code is
 laid out differently and is left untouched.
+
+### What Rustium does not do about ping
+
+Ping is the round-trip time of a packet to the server and back. No client mod can shorten
+that path, and Rustium does not pretend to: it never rewrites, reorders, delays, batches or
+drops a packet, and it touches no networking class at all — the `network_pipeline` feature
+stays empty and steps aside for Krypton. What a client mod can honestly give back is the
+CPU time it was taking from the client, which is what the render and tick work above does:
+less work per frame means the client processes what arrives sooner and answers sooner.
 
 ## 3. Detect and adapt
 

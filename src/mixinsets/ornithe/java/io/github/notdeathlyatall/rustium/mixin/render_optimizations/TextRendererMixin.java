@@ -1,6 +1,8 @@
 package io.github.notdeathlyatall.rustium.mixin.render_optimizations;
 
 import io.github.notdeathlyatall.rustium.opt.FrameMemo;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.render.TextRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -48,6 +50,41 @@ public abstract class TextRendererMixin {
 
 		if (width != null) {
 			FrameMemo.putWidth(text, width.intValue());
+		}
+	}
+
+	/**
+	 * Wrapped lines, the other half of the text work: the chat, books and the
+	 * server list wrap the same string to the same width every time it is drawn.
+	 * 1.8.9 wraps by walking the string and measuring runs of characters, which is
+	 * far more expensive than the width of the whole line, so remembering the
+	 * result for the rest of the frame removes real work rather than a lookup.
+	 *
+	 * <p>The width is part of the key: the same string wrapped for the chat is not
+	 * the answer for the same string wrapped in a book. A private copy is stored and
+	 * a fresh list is returned, exactly like the font does, so a caller that edits
+	 * its list cannot affect the next caller.
+	 */
+	@SuppressWarnings("unchecked")
+	@Inject(
+		method = "split(Ljava/lang/String;I)Ljava/util/List;",
+		at = @At("HEAD"),
+		cancellable = true
+	)
+	private void rustium$reuseLines(String text, int width, CallbackInfoReturnable<List<String>> callbackInfo) {
+		List<String> cached = (List<String>) FrameMemo.lines(text, width);
+
+		if (cached != null) {
+			callbackInfo.setReturnValue(new ArrayList<String>(cached));
+		}
+	}
+
+	@Inject(method = "split(Ljava/lang/String;I)Ljava/util/List;", at = @At("RETURN"))
+	private void rustium$rememberLines(String text, int width, CallbackInfoReturnable<List<String>> callbackInfo) {
+		List<String> lines = callbackInfo.getReturnValue();
+
+		if (lines != null) {
+			FrameMemo.putLines(text, width, new ArrayList<String>(lines));
 		}
 	}
 }

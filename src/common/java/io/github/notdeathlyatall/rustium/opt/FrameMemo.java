@@ -9,6 +9,8 @@ package io.github.notdeathlyatall.rustium.opt;
  * <ul>
  *   <li>the pixel width of a piece of text (a name tag measures its background
  *       box and then its text, and the GUI measures the same lines again);</li>
+ *   <li>the wrapped lines of a piece of text (a hovered tooltip or a chat line is
+ *       re-wrapped to the same width on every frame it is drawn);</li>
  *   <li>the skin of a player (a player's texture, cape layer, elytra layer and
  *       name tag all ask for it separately).</li>
  * </ul>
@@ -46,8 +48,10 @@ public final class FrameMemo {
 
 	private static final int WIDTH_CAPACITY = 1024;
 	private static final int SKIN_CAPACITY = 256;
+	private static final int LINES_CAPACITY = 256;
 	private static final int WIDTH_MASK = WIDTH_CAPACITY - 1;
 	private static final int SKIN_MASK = SKIN_CAPACITY - 1;
+	private static final int LINES_MASK = LINES_CAPACITY - 1;
 
 	private static final Object[] WIDTH_KEYS = new Object[WIDTH_CAPACITY];
 	private static final int[] WIDTHS = new int[WIDTH_CAPACITY];
@@ -55,6 +59,10 @@ public final class FrameMemo {
 	private static final Object[] SKIN_KEYS = new Object[SKIN_CAPACITY];
 	private static final Object[] SKINS = new Object[SKIN_CAPACITY];
 	private static final long[] SKIN_FRAMES = new long[SKIN_CAPACITY];
+	private static final Object[] LINE_KEYS = new Object[LINES_CAPACITY];
+	private static final int[] LINE_WIDTHS = new int[LINES_CAPACITY];
+	private static final Object[] LINES = new Object[LINES_CAPACITY];
+	private static final long[] LINE_FRAMES = new long[LINES_CAPACITY];
 
 	private static volatile long frame;
 	private static volatile Thread frameThread;
@@ -127,6 +135,57 @@ public final class FrameMemo {
 			}
 
 			index = (index + 1) & WIDTH_MASK;
+		}
+	}
+
+	/**
+	 * Cached wrapped lines for {@code text} at {@code width}, or {@code null}.
+	 *
+	 * <p>Wrapping walks the text and measures it piece by piece, so the same hovered
+	 * tooltip or chat line is re-wrapped every frame it is visible. The width it was
+	 * wrapped to is part of the key: the same text wrapped to a different width is a
+	 * different answer, and a different width misses instead of returning it.
+	 */
+	public static Object lines(Object text, int width) {
+		if (text == null || !active()) {
+			return null;
+		}
+
+		int index = hash(text) & LINES_MASK;
+
+		for (int probe = 0; probe < LINES_CAPACITY; probe++) {
+			if (LINE_FRAMES[index] != frame) {
+				return null;
+			}
+
+			if (LINE_KEYS[index] == text) {
+				return LINE_WIDTHS[index] == width ? LINES[index] : null;
+			}
+
+			index = (index + 1) & LINES_MASK;
+		}
+
+		return null;
+	}
+
+	/** Remembers the wrapped lines of {@code text} at {@code width} for this frame. */
+	public static void putLines(Object text, int width, Object lines) {
+		if (text == null || lines == null || !active()) {
+			return;
+		}
+
+		int index = hash(text) & LINES_MASK;
+
+		for (int probe = 0; probe < LINES_CAPACITY; probe++) {
+			if (LINE_FRAMES[index] != frame || LINE_KEYS[index] == text) {
+				LINE_KEYS[index] = text;
+				LINE_WIDTHS[index] = width;
+				LINES[index] = lines;
+				LINE_FRAMES[index] = frame;
+				return;
+			}
+
+			index = (index + 1) & LINES_MASK;
 		}
 	}
 
