@@ -102,8 +102,9 @@ lookups are pure — a font cannot change its metrics and a player cannot change
 between two draws of the same frame — so Rustium keeps the answer for the rest of the
 frame and drops it when the next frame begins.
 
-- **Frame-scoped, not permanent.** Every entry is thrown away at the next frame boundary,
-  so a cached answer can never outlive the state that produced it.
+- **Frame-scoped, not permanent.** Every entry is retired at the next frame boundary by
+  advancing one counter — a store, not a table clear — so a cached answer can never outlive
+  the state that produced it and the boundary itself costs nothing per entry.
 - **Keyed by identity.** Only the very same object is answered from the cache; a different
   object that merely reads the same is measured normally.
 - **Same value vanilla produced.** The font's own width, the exact `PlayerSkin` instance,

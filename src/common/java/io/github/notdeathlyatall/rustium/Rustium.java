@@ -47,8 +47,12 @@ public final class Rustium implements ModInitializer {
 	}
 
 	/**
-	 * Loads the Rust kernels when the feature is enabled. A failure here is
+	 * Starts the Rust kernels when the feature is enabled. A failure here is
 	 * reported and nothing else: Rustium keeps running on the Java kernel.
+	 *
+	 * <p>The load itself runs off the launch thread (see
+	 * {@link #startNativeKernelsInBackground()}) unless third-party Rust mods are
+	 * enabled, because those need the library before the first frame.
 	 */
 	private static void startNativeKernels() {
 		try {
@@ -60,11 +64,50 @@ public final class Rustium implements ModInitializer {
 				return;
 			}
 
-			NativeKernels.init();
-			Log.info("Rust acceleration: " + NativeKernels.status() + ".");
+			if (RustiumCompat.features().isEnabled(Feature.RUST_MODS)) {
+				// Rust mods must exist before the first frame, so the library is loaded
+				// here rather than waited for later.
+				NativeKernels.init();
+				Log.info("Rust acceleration: " + NativeKernels.status() + ".");
+				return;
+			}
+
+			startNativeKernelsInBackground();
 		} catch (Throwable throwable) {
 			// Native acceleration is optional; it must never be why a launch fails.
 			Log.warn("Rust acceleration could not be started; Rustium will use the Java kernel.", throwable);
 		}
+	}
+
+	/**
+	 * Loads the native library on a low-priority daemon thread.
+	 *
+	 * <p>Loading is not free: the library is written out of the jar into a temporary
+	 * directory, mapped into the process, and then used once to sort a 65 536-element
+	 * array so Rustium can prove it agrees with the Java kernel. None of that is
+	 * needed to reach the title screen, and the kernel is first used during play, so
+	 * it is done here instead of on the launch thread.
+	 *
+	 * <p>Until the thread finishes, {@link NativeKernels#sort(int[])} uses the Java
+	 * kernel, which returns the identical result — the only difference is that a very
+	 * large sort in the first moment of play runs in Java. If the load fails, the
+	 * message says why and the Java kernel stays in use.
+	 */
+	private static void startNativeKernelsInBackground() {
+		Thread loader = new Thread(new Runnable() {
+			@Override
+			public void run() {
+				try {
+					NativeKernels.init();
+					Log.info("Rust acceleration: " + NativeKernels.status() + ".");
+				} catch (Throwable throwable) {
+					Log.warn("Rust acceleration could not be loaded; Rustium will use the Java kernel.", throwable);
+				}
+			}
+		}, "rustium-native-loader");
+
+		loader.setDaemon(true);
+		loader.setPriority(Thread.MIN_PRIORITY);
+		loader.start();
 	}
 }

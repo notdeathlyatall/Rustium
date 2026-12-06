@@ -1,7 +1,5 @@
 package io.github.notdeathlyatall.rustium.opt;
 
-import java.util.Arrays;
-
 /**
  * A cache whose lifetime is exactly one rendered frame.
  *
@@ -26,9 +24,12 @@ import java.util.Arrays;
  *
  * <h2>Why it cannot go stale or grow</h2>
  *
- * <p>Every entry lives in a slot that is cleared when the next frame begins
- * ({@link #beginFrame()}), so nothing survives into a frame where the input could
- * have changed, and no entry is retained after it stops being useful.
+ * <p>Every entry is stamped with the frame that wrote it. {@link #beginFrame()}
+ * starts a new frame by advancing that stamp, which retires every entry at once:
+ * a slot written by an older frame reads as empty, so nothing survives into a
+ * frame where the input could have changed and no entry is retained after it
+ * stops being useful. Advancing one counter is constant-time, where clearing
+ * every slot would cost a write per slot on every frame.
  *
  * <p>{@link #beginFrame()} also records the thread that drew the frame, and every
  * lookup is refused on any other thread. That matters if the hook that marks a
@@ -50,24 +51,27 @@ public final class FrameMemo {
 
 	private static final Object[] WIDTH_KEYS = new Object[WIDTH_CAPACITY];
 	private static final int[] WIDTHS = new int[WIDTH_CAPACITY];
+	private static final long[] WIDTH_FRAMES = new long[WIDTH_CAPACITY];
 	private static final Object[] SKIN_KEYS = new Object[SKIN_CAPACITY];
 	private static final Object[] SKINS = new Object[SKIN_CAPACITY];
+	private static final long[] SKIN_FRAMES = new long[SKIN_CAPACITY];
 
-	private static Thread frameThread;
+	private static volatile long frame;
+	private static volatile Thread frameThread;
 
 	private FrameMemo() {
 	}
 
 	/**
-	 * Starts a new frame: drops everything the previous one cached and claims the
+	 * Starts a new frame: retires everything the previous one cached and claims the
 	 * calling thread as the only one allowed to use the caches.
 	 *
-	 * <p>Called from the render loop's per-frame entry point. Cheap by design:
-	 * two array fills over fixed-size tables.
+	 * <p>Called from the render loop's per-frame entry point, so it is deliberately
+	 * two stores: one counter advance retires the whole table, and no slot has to be
+	 * touched until it is written again.
 	 */
 	public static void beginFrame() {
-		Arrays.fill(WIDTH_KEYS, null);
-		Arrays.fill(SKIN_KEYS, null);
+		frame++;
 		frameThread = Thread.currentThread();
 	}
 
@@ -90,13 +94,11 @@ public final class FrameMemo {
 		int index = hash(text) & WIDTH_MASK;
 
 		for (int probe = 0; probe < WIDTH_CAPACITY; probe++) {
-			Object key = WIDTH_KEYS[index];
-
-			if (key == null) {
+			if (WIDTH_FRAMES[index] != frame) {
 				return MISS;
 			}
 
-			if (key == text) {
+			if (WIDTH_KEYS[index] == text) {
 				return WIDTHS[index];
 			}
 
@@ -115,11 +117,12 @@ public final class FrameMemo {
 		int index = hash(text) & WIDTH_MASK;
 
 		for (int probe = 0; probe < WIDTH_CAPACITY; probe++) {
-			Object key = WIDTH_KEYS[index];
-
-			if (key == null || key == text) {
+			if (WIDTH_FRAMES[index] != frame || WIDTH_KEYS[index] == text) {
+				// Free (or reclaimed) slot, or the same key: write it and stop. The frame
+				// is written last so a slot is never visible as current without its value.
 				WIDTH_KEYS[index] = text;
 				WIDTHS[index] = width;
+				WIDTH_FRAMES[index] = frame;
 				return;
 			}
 
@@ -136,13 +139,11 @@ public final class FrameMemo {
 		int index = hash(player) & SKIN_MASK;
 
 		for (int probe = 0; probe < SKIN_CAPACITY; probe++) {
-			Object key = SKIN_KEYS[index];
-
-			if (key == null) {
+			if (SKIN_FRAMES[index] != frame) {
 				return null;
 			}
 
-			if (key == player) {
+			if (SKIN_KEYS[index] == player) {
 				return SKINS[index];
 			}
 
@@ -161,11 +162,10 @@ public final class FrameMemo {
 		int index = hash(player) & SKIN_MASK;
 
 		for (int probe = 0; probe < SKIN_CAPACITY; probe++) {
-			Object key = SKIN_KEYS[index];
-
-			if (key == null || key == player) {
+			if (SKIN_FRAMES[index] != frame || SKIN_KEYS[index] == player) {
 				SKIN_KEYS[index] = player;
 				SKINS[index] = skin;
+				SKIN_FRAMES[index] = frame;
 				return;
 			}
 

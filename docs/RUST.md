@@ -81,9 +81,21 @@ native/macos-x86_64/librustium_native.dylib
 native/macos-aarch64/librustium_native.dylib
 ```
 
-On startup the library is extracted from the jar into a temporary directory, loaded, and
-self-tested. That temporary copy is the only file Rustium creates besides
-`config/rustium.json`; no game directory is touched, and it is deleted on exit.
+The library is extracted from the jar into a temporary directory, loaded, and self-tested —
+and that work is deliberately **not on the launch thread**: Rustium starts it on a
+low-priority daemon thread at launch, so the extraction, the `dlopen` and the 65 536-element
+self-test overlap with the rest of startup instead of delaying it. Until it completes,
+`NativeKernels.sort` uses the Java kernel, which produces the identical array; the switch is
+invisible to every caller. The one exception is `rust_mods`: when third-party Rust mods are
+enabled the library is loaded synchronously, because those mods have to exist before the
+first frame.
+
+On the development machine, extracting, loading and self-testing the library takes about
+55–60 ms; that is the launch-time cost this arrangement removes from the main thread (with a
+low-priority loader, so the render and tick threads keep the CPU).
+
+That temporary copy is the only file Rustium creates besides `config/rustium.json`; no game
+directory is touched, and it is deleted on exit.
 
 ## Building locally
 

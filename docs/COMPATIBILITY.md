@@ -69,8 +69,9 @@ The stored value is always the one vanilla produced — the font's own width, th
 the current thread. That matters when a hook cannot be applied: a missing boundary hook
 disables the feature instead of letting an entry survive into a frame where the input could
 have changed. The boundary is `EntityRenderDispatcher.prepare`, which runs once per frame
-before any entity is drawn. No draw call, draw order, shader program, framebuffer or chunk
-pipeline is touched.
+before any entity is drawn. A frame is retired by advancing one counter, so the boundary
+costs a store rather than a table clear, and no draw call, draw order, shader program,
+framebuffer or chunk pipeline is touched.
 
 What it does **not** cache: model-part poses and cape animation. Those are recomputed every
 frame by definition (a cache would freeze the animation), so they are deliberately left
