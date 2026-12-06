@@ -99,6 +99,12 @@ public final class RustiumConfig {
 		return value != null && !value.booleanValue();
 	}
 
+	/** True only when the player explicitly set this feature to {@code true}. */
+	public boolean isEnabled(String featureId) {
+		Boolean value = overrides.get(featureId);
+		return value != null && value.booleanValue();
+	}
+
 	/** Writes the current file, atomically where the filesystem allows it. */
 	public void save() {
 		if (path == null) {

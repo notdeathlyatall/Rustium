@@ -46,6 +46,9 @@ public final class FeatureRegistry {
 				notes.put(feature, join(present));
 			} else if (config.isDisabled(feature.id())) {
 				states.put(feature, FeatureState.DISABLED_BY_CONFIG);
+			} else if (!feature.enabledByDefault() && !config.isEnabled(feature.id())) {
+				// Opt-in features run code Rustium did not write; silence means off.
+				states.put(feature, FeatureState.DISABLED_BY_CONFIG);
 			} else {
 				states.put(feature, FeatureState.ENABLED);
 			}

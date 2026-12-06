@@ -23,6 +23,7 @@ public final class ModIds {
 	public static final String KRYPTON = "krypton";
 	public static final String ALTERNATE_CURRENT = "alternate_current";
 	public static final String ENTITYCULLING = "entityculling";
+	public static final String VULKANMOD = "vulkanmod";
 
 	private static final Map<String, String> FRIENDLY_NAMES;
 	private static final List<String> WATCHED;
@@ -39,10 +40,11 @@ public final class ModIds {
 		names.put(KRYPTON, "Krypton");
 		names.put(ALTERNATE_CURRENT, "Alternate Current");
 		names.put(ENTITYCULLING, "Entity Culling");
+		names.put(VULKANMOD, "VulkanMod");
 		FRIENDLY_NAMES = Collections.unmodifiableMap(names);
 		WATCHED = Collections.unmodifiableList(Arrays.asList(
 			SODIUM, LITHIUM, IRIS, FERRITECORE, C2ME,
-			STARLIGHT, SCALABLELUX, KRYPTON, ALTERNATE_CURRENT, ENTITYCULLING
+			STARLIGHT, SCALABLELUX, KRYPTON, ALTERNATE_CURRENT, ENTITYCULLING, VULKANMOD
 		));
 	}
 

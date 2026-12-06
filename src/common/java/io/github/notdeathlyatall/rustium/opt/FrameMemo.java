@@ -1,0 +1,183 @@
+package io.github.notdeathlyatall.rustium.opt;
+
+import java.util.Arrays;
+
+/**
+ * A cache whose lifetime is exactly one rendered frame.
+ *
+ * <p>Written for Rustium's render optimisations, which reuse two answers that
+ * vanilla recomputes for the same object several times in a frame:
+ *
+ * <ul>
+ *   <li>the pixel width of a piece of text (a name tag measures its background
+ *       box and then its text, and the GUI measures the same lines again);</li>
+ *   <li>the skin of a player (a player's texture, cape layer, elytra layer and
+ *       name tag all ask for it separately).</li>
+ * </ul>
+ *
+ * <p>Both are pure functions of their argument for the duration of a frame: the
+ * font cannot change its metrics and a player cannot change their skin between
+ * two draws of the same frame. Caching them therefore returns the value the
+ * caller would have computed anyway — this removes work, never an answer.
+ *
+ * <p>Keyed by <em>identity</em>, never {@code equals}: the point is to recognise
+ * the very same object being asked about again, and an identity check cannot
+ * confuse two objects that merely compare equal.
+ *
+ * <h2>Why it cannot go stale or grow</h2>
+ *
+ * <p>Every entry lives in a slot that is cleared when the next frame begins
+ * ({@link #beginFrame()}), so nothing survives into a frame where the input could
+ * have changed, and no entry is retained after it stops being useful.
+ *
+ * <p>{@link #beginFrame()} also records the thread that drew the frame, and every
+ * lookup is refused on any other thread. That matters if the hook that marks a
+ * frame boundary fails to apply on some target: the caches then never become
+ * active and Rustium simply does nothing, instead of serving one frame's answers
+ * forever or being touched from two threads at once.
+ *
+ * <p>Being frame-scoped, this class holds no Minecraft type and needs no game
+ * class to test.
+ */
+public final class FrameMemo {
+	/** Returned by {@link #width(Object)} when the width is not cached. */
+	public static final int MISS = Integer.MIN_VALUE;
+
+	private static final int WIDTH_CAPACITY = 1024;
+	private static final int SKIN_CAPACITY = 256;
+	private static final int WIDTH_MASK = WIDTH_CAPACITY - 1;
+	private static final int SKIN_MASK = SKIN_CAPACITY - 1;
+
+	private static final Object[] WIDTH_KEYS = new Object[WIDTH_CAPACITY];
+	private static final int[] WIDTHS = new int[WIDTH_CAPACITY];
+	private static final Object[] SKIN_KEYS = new Object[SKIN_CAPACITY];
+	private static final Object[] SKINS = new Object[SKIN_CAPACITY];
+
+	private static Thread frameThread;
+
+	private FrameMemo() {
+	}
+
+	/**
+	 * Starts a new frame: drops everything the previous one cached and claims the
+	 * calling thread as the only one allowed to use the caches.
+	 *
+	 * <p>Called from the render loop's per-frame entry point. Cheap by design:
+	 * two array fills over fixed-size tables.
+	 */
+	public static void beginFrame() {
+		Arrays.fill(WIDTH_KEYS, null);
+		Arrays.fill(SKIN_KEYS, null);
+		frameThread = Thread.currentThread();
+	}
+
+	/**
+	 * Whether the caches may be used right now.
+	 *
+	 * <p>False until a frame has begun and false on any thread other than the one
+	 * that began it, which is what keeps a failed frame hook harmless.
+	 */
+	public static boolean active() {
+		return frameThread == Thread.currentThread();
+	}
+
+	/** Cached text width for {@code text}, or {@link #MISS}. */
+	public static int width(Object text) {
+		if (text == null || !active()) {
+			return MISS;
+		}
+
+		int index = hash(text) & WIDTH_MASK;
+
+		for (int probe = 0; probe < WIDTH_CAPACITY; probe++) {
+			Object key = WIDTH_KEYS[index];
+
+			if (key == null) {
+				return MISS;
+			}
+
+			if (key == text) {
+				return WIDTHS[index];
+			}
+
+			index = (index + 1) & WIDTH_MASK;
+		}
+
+		return MISS;
+	}
+
+	/** Remembers the width of {@code text} for the rest of this frame. */
+	public static void putWidth(Object text, int width) {
+		if (text == null || width == MISS || !active()) {
+			return;
+		}
+
+		int index = hash(text) & WIDTH_MASK;
+
+		for (int probe = 0; probe < WIDTH_CAPACITY; probe++) {
+			Object key = WIDTH_KEYS[index];
+
+			if (key == null || key == text) {
+				WIDTH_KEYS[index] = text;
+				WIDTHS[index] = width;
+				return;
+			}
+
+			index = (index + 1) & WIDTH_MASK;
+		}
+	}
+
+	/** Cached skin for {@code player}, or {@code null}. */
+	public static Object skin(Object player) {
+		if (player == null || !active()) {
+			return null;
+		}
+
+		int index = hash(player) & SKIN_MASK;
+
+		for (int probe = 0; probe < SKIN_CAPACITY; probe++) {
+			Object key = SKIN_KEYS[index];
+
+			if (key == null) {
+				return null;
+			}
+
+			if (key == player) {
+				return SKINS[index];
+			}
+
+			index = (index + 1) & SKIN_MASK;
+		}
+
+		return null;
+	}
+
+	/** Remembers the skin of {@code player} for the rest of this frame. */
+	public static void putSkin(Object player, Object skin) {
+		if (player == null || skin == null || !active()) {
+			return;
+		}
+
+		int index = hash(player) & SKIN_MASK;
+
+		for (int probe = 0; probe < SKIN_CAPACITY; probe++) {
+			Object key = SKIN_KEYS[index];
+
+			if (key == null || key == player) {
+				SKIN_KEYS[index] = player;
+				SKINS[index] = skin;
+				return;
+			}
+
+			index = (index + 1) & SKIN_MASK;
+		}
+	}
+
+	private static int hash(Object key) {
+		int code = System.identityHashCode(key);
+		// Spread the low bits: identity hashes are already varied, but the table
+		// index must not depend on the object's alignment.
+		code ^= code >>> 16;
+		return code * 0x9E3779B1;
+	}
+}

@@ -40,8 +40,13 @@ public enum Feature {
 	/** Light engine work (sky/block light propagation). */
 	LIGHTING_ENGINE("lighting_engine", "lighting engine", new String[] {ModIds.STARLIGHT, ModIds.SCALABLELUX}),
 
-	/** Chunk meshing and draw submission. */
-	CHUNK_RENDER_PIPELINE("chunk_render_pipeline", "chunk rendering", new String[] {ModIds.SODIUM, ModIds.IRIS}),
+	/**
+	 * Chunk meshing and draw submission.
+	 *
+	 * <p>VulkanMod replaces the whole renderer, so it owns this job just as Sodium
+	 * and Iris do.
+	 */
+	CHUNK_RENDER_PIPELINE("chunk_render_pipeline", "chunk rendering", new String[] {ModIds.SODIUM, ModIds.IRIS, ModIds.VULKANMOD}),
 
 	/** Data layout and allocation strategy for long-lived world objects. */
 	OBJECT_MEMORY_LAYOUT("object_memory_layout", "object memory layout", new String[] {ModIds.FERRITECORE}),
@@ -53,16 +58,55 @@ public enum Feature {
 	REDSTONE_UPDATES("redstone_updates", "redstone update ordering", new String[] {ModIds.ALTERNATE_CURRENT}),
 
 	/** Client-side entity visibility checks. */
-	ENTITY_RENDER_CULLING("entity_render_culling", "entity render culling", new String[] {ModIds.ENTITYCULLING});
+	ENTITY_RENDER_CULLING("entity_render_culling", "entity render culling", new String[] {ModIds.ENTITYCULLING}),
+
+	/**
+	 * Repeated per-frame answers in the entity render path: text measurements
+	 * (name tags, chat, list overlays) and player skin lookups (body, cape,
+	 * elytra). Frame-scoped, so nothing can outlive the frame that produced it.
+	 *
+	 * <p>No counterpart mod does this job: the render mods on Rustium's list own
+	 * draw submission, culling and chunk meshing, and Rustium still never touches
+	 * draw order, shaders or GPU state here.
+	 */
+	RENDER_OPTIMIZATIONS("render_optimizations", "name tag text and player skin reuse", new String[0]),
+
+	/**
+	 * Third-party mods written in Rust and loaded from {@code config/rustium/rustmods}.
+	 *
+	 * <p>Opt-in, because loading a native library runs arbitrary code with the
+	 * game's privileges. It has no counterpart mod to defer to: the point is that
+	 * Rustium hosts these mods itself. They are deliberately outside Rustium's
+	 * compatibility guarantees — a third-party Rust mod may draw, may touch GPU
+	 * state and may break Iris or VulkanMod, because it is not Rustium that does
+	 * those things.
+	 */
+	RUST_MODS("rust_mods", "third-party Rust mods", new String[0], false);
 
 	private final String id;
 	private final String displayName;
 	private final String[] conflicts;
+	private final boolean enabledByDefault;
 
 	Feature(String id, String displayName, String[] conflicts) {
+		this(id, displayName, conflicts, true);
+	}
+
+	Feature(String id, String displayName, String[] conflicts, boolean enabledByDefault) {
 		this.id = id;
 		this.displayName = displayName;
 		this.conflicts = conflicts;
+		this.enabledByDefault = enabledByDefault;
+	}
+
+	/**
+	 * Whether this feature is on when the config says nothing about it.
+	 *
+	 * <p>Everything is on by default except features that run code Rustium did not
+	 * write, which a player has to ask for explicitly.
+	 */
+	public boolean enabledByDefault() {
+		return enabledByDefault;
 	}
 
 	public String id() {

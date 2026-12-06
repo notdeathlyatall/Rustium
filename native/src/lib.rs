@@ -18,7 +18,10 @@ use jni::JNIEnv;
 
 /// Must match `NativeKernels.ABI_VERSION` on the Java side. A mismatch means the
 /// jar and the library came from different builds, so Java refuses to use it.
-const ABI_VERSION: jint = 2;
+const ABI_VERSION: jint = 3;
+
+/// Host side of the third-party Rust mod SDK (see `docs/RUST_MODS.md`).
+mod rustmods;
 
 /// ABI version, so Java can reject a stale library instead of crashing on it.
 #[no_mangle]

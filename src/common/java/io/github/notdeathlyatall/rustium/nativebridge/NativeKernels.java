@@ -22,7 +22,7 @@ import java.util.Locale;
  */
 public final class NativeKernels {
 	/** Bumped whenever a kernel changes meaning; must match the Rust constant. */
-	public static final int ABI_VERSION = 2;
+	public static final int ABI_VERSION = 3;
 
 	/**
 	 * Below this many elements the JNI round trip costs more than the sort saves,
@@ -213,7 +213,69 @@ public final class NativeKernels {
 		}
 	}
 
+	/**
+	 * Loads one third-party Rust mod's library.
+	 *
+	 * <p>Returns {@code 0} when the mod's descriptor was accepted and its
+	 * {@code init} callback succeeded, or a negative code that
+	 * {@link #rustModError(int)} turns into a sentence. Only reachable when the
+	 * native library is active: without it there is no way to open a library, and
+	 * the feature reports that instead of pretending to load something.
+	 */
+	public static int loadRustMod(String id, String path) {
+		if (!nativeReady) {
+			return RUST_MOD_NO_NATIVE;
+		}
+
+		return nativeLoadRustMod(id, path);
+	}
+
+	/** Runs every loaded Rust mod's per-frame callback. */
+	public static void frameRustMods() {
+		if (nativeReady) {
+			nativeFrameRustMods();
+		}
+	}
+
+	/** Calls every loaded Rust mod's shutdown callback and unloads them. */
+	public static void shutdownRustMods() {
+		if (nativeReady) {
+			nativeShutdownRustMods();
+		}
+	}
+
+	/** A sentence for a code returned by {@link #loadRustMod(String, String)}. */
+	public static String rustModError(int status) {
+		switch (status) {
+			case 0:
+				return "loaded";
+			case RUST_MOD_NO_NATIVE:
+				return "the native library is not active, so native mods cannot be loaded";
+			case -1:
+				return "the library could not be opened";
+			case -2:
+				return "the library does not export rustium_mod_v1";
+			case -3:
+				return "the mod's ABI does not match this Rustium";
+			case -4:
+				return "the mod's descriptor is malformed";
+			case -5:
+				return "the mod's init callback reported failure";
+			default:
+				return "unknown error " + status;
+		}
+	}
+
+	/** Returned by {@link #loadRustMod(String, String)} when there is no native bridge. */
+	public static final int RUST_MOD_NO_NATIVE = -100;
+
 	private static native int abiVersion();
 
 	private static native int nativeSortInts(int[] values);
+
+	private static native int nativeLoadRustMod(String id, String path);
+
+	private static native void nativeFrameRustMods();
+
+	private static native void nativeShutdownRustMods();
 }

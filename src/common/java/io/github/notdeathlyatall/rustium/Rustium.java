@@ -4,6 +4,7 @@ import io.github.notdeathlyatall.rustium.compat.Feature;
 import io.github.notdeathlyatall.rustium.compat.RustiumCompat;
 import io.github.notdeathlyatall.rustium.log.Log;
 import io.github.notdeathlyatall.rustium.nativebridge.NativeKernels;
+import io.github.notdeathlyatall.rustium.rustmods.RustMods;
 import net.fabricmc.api.ModInitializer;
 
 /**
@@ -20,6 +21,29 @@ public final class Rustium implements ModInitializer {
 	public void onInitialize() {
 		RustiumCompat.bootstrap();
 		startNativeKernels();
+		startRustMods();
+	}
+
+	/**
+	 * Arranges the third-party Rust mods' shutdown.
+	 *
+	 * <p>The mods themselves load on the first rendered frame, not here: a target
+	 * without a frame hook then never initialises a mod it could never call. The
+	 * shutdown hook is registered unconditionally because it is a no-op when nothing
+	 * loaded.
+	 */
+	private static void startRustMods() {
+		try {
+			Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+				@Override
+				public void run() {
+					RustMods.shutdown();
+				}
+			}, "rustium-rustmods-shutdown"));
+		} catch (Throwable throwable) {
+			// Third-party mods must never be the reason a launch fails.
+			Log.warn("Rust mods could not register their shutdown; Rustium continues.", throwable);
+		}
 	}
 
 	/**

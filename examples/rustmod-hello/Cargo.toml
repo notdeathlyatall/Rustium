@@ -1,0 +1,15 @@
+[package]
+name = "rustmod-hello"
+version = "0.1.0"
+edition = "2021"
+description = "Example third-party Rust mod for Rustium"
+license = "MIT"
+publish = false
+
+[lib]
+name = "hello"
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+strip = true

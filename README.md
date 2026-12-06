@@ -51,7 +51,11 @@ manually with a tag name. Existing releases are never overwritten.
   chunk data, packets and other mods' files are never touched, so removing Rustium always
   leaves the world safe.
 - **No render-order or shader hooks.** GPU drawing, shaders and render order are untouched,
-  so Iris and shader packs keep working.
+  so Iris, shader packs and VulkanMod keep working. If VulkanMod is installed the chunk
+  renderer feature steps aside, and Minecraft 26.x's own Vulkan graphics API needs nothing
+  from Rustium at all.
+- **Third-party Rust mods are opt-in.** Rustium can host mods you write in Rust; they run
+  only when you enable them, and they are outside the guarantees above on purpose.
 
 ## Rust acceleration
 
@@ -89,6 +93,44 @@ when Lithium is installed, and every hook is a `HEAD` injection or a call-site w
 skipped rather than forced if another mod moved the code. 1.8.9 ships the dropped-item
 feature only, because its explosion code is laid out differently.
 
+## Players, capes and name tags
+
+The entity render path asks for a few of the same answers more than once per frame: a
+player's skin is looked up for the body, again for the cape, again for the elytra, and a
+name tag is measured once for its background box and again for the text it places. Those
+lookups are pure — a font cannot change its metrics and a player cannot change their skin
+between two draws of the same frame — so Rustium keeps the answer for the rest of the
+frame and drops it when the next frame begins.
+
+- **Frame-scoped, not permanent.** Every entry is thrown away at the next frame boundary,
+  so a cached answer can never outlive the state that produced it.
+- **Keyed by identity.** Only the very same object is answered from the cache; a different
+  object that merely reads the same is measured normally.
+- **Same value vanilla produced.** The font's own width, the exact `PlayerSkin` instance,
+  so nothing downstream can tell whether it was reused.
+- **No rendering hooks.** No draw call, draw order, shader program, framebuffer or chunk
+  pipeline is touched, so Iris and Sodium are unaffected. This is the one Rustium feature
+  that runs on the render thread, and it only avoids repeated *lookups*, never draws.
+
+If the hook that marks a frame boundary fails to apply on a target, the caches stay
+inactive and the feature does nothing — it never serves a stale answer. 1.8.9 does not ship
+this feature: its GUI text path is a different immediate-mode implementation that was left
+untouched rather than guessed at.
+
+## Write your own Rust mod
+
+Rustium is also a small host for third-party Rust mods: write a native library that
+exports one symbol, drop it and a JSON manifest in `config/rustium/rustmods/`, set
+`"rust_mods": true`, and Rustium calls it once per rendered frame. The whole
+contract — manifest fields, the two ABI structs, error codes, lifecycle and limits —
+is in [docs/RUST_MODS.md](docs/RUST_MODS.md), with a complete working mod in
+[`examples/rustmod-hello`](examples/rustmod-hello).
+
+This is **off by default** and it is the one place Rustium runs code it did not ship.
+There is no sandbox: a mod that crashes takes the game with it. A Rust mod may also
+break Iris or VulkanMod — that is its business, not Rustium's, and turning `rust_mods`
+off puts the game back to Rustium's guaranteed behaviour.
+
 ## Config
 
 `config/rustium.json` (created on first launch) is the only file Rustium writes:
@@ -99,7 +141,9 @@ feature only, because its explosion code is laid out differently.
   "note": "Rustium settings. Delete this file (or the mod) at any time; your worlds are untouched.",
   "features": {
     "server_tick_optimizations": false,
-    "item_entity_optimizations": true
+    "item_entity_optimizations": true,
+    "render_optimizations": true,
+    "rust_mods": false
   }
 }
 ```

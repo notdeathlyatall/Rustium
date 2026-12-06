@@ -11,6 +11,11 @@
 		"explosion_optimizations.ServerExplosionMixin",
 		"item_entity_optimizations.ItemEntityMixin"
 	],
-	"client": [],
+	"client": [
+		"render_optimizations.AbstractClientPlayerMixin",
+		"render_optimizations.EntityRenderDispatcherMixin",
+		"render_optimizations.FontMixin",
+		"rust_mods.RustModsFrameMixin"
+	],
 	"server": []
 }

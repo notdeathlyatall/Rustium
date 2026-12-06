@@ -54,6 +54,14 @@ kernel has to pass the same rule: **identical result, measured faster, or Java.*
   is written only after the sort finished.
 - **No JVM state.** No global mutable state, no threads, no callbacks into Java.
 
+## Third-party Rust mods
+
+The same native library also hosts mods that other people write in Rust. That is a
+separate, opt-in feature (`rust_mods`), it runs code Rustium did not ship, and it is
+documented on its own page: [RUST_MODS.md](RUST_MODS.md). The kernels above never
+depend on it: with `rust_mods` off — which is the default — the library loads
+nothing but the sorting kernel.
+
 ## Where the library lives
 
 ```

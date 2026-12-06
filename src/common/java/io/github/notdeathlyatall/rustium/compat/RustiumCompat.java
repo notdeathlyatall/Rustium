@@ -108,7 +108,12 @@ public final class RustiumCompat {
 
 		for (Map.Entry<Feature, FeatureState> state : resolved.states().entrySet()) {
 			if (state.getValue() == FeatureState.DISABLED_BY_CONFIG) {
-				Log.info("Rustium feature '" + state.getKey().id() + "' disabled in config/rustium.json.");
+				if (state.getKey().enabledByDefault()) {
+					Log.info("Rustium feature '" + state.getKey().id() + "' disabled in config/rustium.json.");
+				} else {
+					Log.info("Rustium feature '" + state.getKey().id() + "' is opt-in and not enabled in "
+						+ "config/rustium.json; set it to true to use it.");
+				}
 			}
 		}
 
